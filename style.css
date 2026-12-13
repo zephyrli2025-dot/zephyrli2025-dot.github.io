@@ -1,0 +1,312 @@
+@font-face {
+  font-family: Manrope;
+  src: url('manrope-latin.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+}
+
+:root {
+  --research-enter: 1680ms;
+  --research-return: 840ms;
+  --research-panel-delay: 110ms;
+}
+
+:root{font-family:-apple-system,BlinkMacSystemFont,'SF Pro Display','Helvetica Neue','Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;color:#fff;font-synthesis:none;-webkit-font-smoothing:antialiased}*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden}body{background:#123f46}button{color:inherit;cursor:pointer;background:none;border:0;font:inherit;-webkit-tap-highlight-color:transparent}button:focus-visible,summary:focus-visible{outline:1px solid currentColor;outline-offset:8px}#world,#ocean,.shade,.fallback-coast,.fallback-sky{position:absolute;inset:0;width:100%;height:100%}#world{transition:opacity 1s,transform 1.6s;overflow:hidden}.fallback-coast{background:#175862 url('coast.jpg') center/cover}.fallback-sky{background:#91aabd url('sky.jpg') center/cover;opacity:0;transition:opacity 2.4s}body[data-scene=flight] .fallback-sky{opacity:1}#ocean{opacity:0;transition:opacity .6s}.gpu-ready #ocean{opacity:1}.shade{pointer-events:none;background:linear-gradient(90deg,#062e3620,transparent 65%)}.scene{position:absolute;inset:0;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .65s,visibility .65s,transform 1.1s;transform:translateY(12px)}.scene.active{opacity:1;visibility:visible;pointer-events:auto;transform:none}
+.home h1 {
+  position: absolute;
+  left: 11%;
+  top: 38%;
+  margin: 0;
+  font-family: Manrope, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-size: clamp(4.5rem, 7.5vw, 7.75rem);
+  font-weight: 400;
+  line-height: 1.12;
+  letter-spacing: -0.025em;
+  text-shadow: 0 2px 40px #0a333315;
+}
+.home{transition:opacity .55s,visibility .55s,transform 1.3s}body[data-scene=flight] .home{transform:translateY(100px)}.flight-content{position:absolute;left:11%;bottom:23%;width:320px;opacity:0;transform:translateY(14px);transition:opacity .7s,transform .7s}.flight.active .flight-content{opacity:1;transform:none;transition-delay:1.7s}.flight h1{font-size:32px;font-weight:300;letter-spacing:-.035em;margin:0 0 36px}.flight-row{display:flex;justify-content:space-between;align-items:center;border-top:1px solid #ffffff40;padding-top:20px;font-size:14px;letter-spacing:.02em}.pending{font-size:12px;opacity:.6}.edge{position:fixed;left:25%;width:50%;height:13vh;min-height:65px;z-index:5;display:flex;align-items:center;justify-content:center;opacity:0;transition:opacity .3s,color .8s}.edge-top{top:0}.edge-bottom{bottom:0}.edge:hover,.edge:focus-visible{opacity:.85}.edge[hidden]{display:none}.chevron{display:block;width:13px;height:13px;border-left:1.4px solid currentColor;border-top:1.4px solid currentColor;transform:rotate(45deg);transition:transform .35s}.edge-bottom .chevron{transform:rotate(225deg)}.edge-top:hover .chevron{transform:translateY(-4px) rotate(45deg)}.edge-bottom:hover .chevron{transform:translateY(4px) rotate(225deg)}#motion{position:fixed;right:32px;bottom:27px;padding:14px;opacity:0;z-index:6;transition:opacity .3s,color .8s}#motion:hover,#motion:focus-visible{opacity:.8}.pause-icon{display:block;width:8px;height:10px;border-left:1px solid;border-right:1px solid}.paused .pause-icon{width:0;height:0;border:5px solid transparent;border-left:7px solid currentColor;border-right:0}
+.research {
+  --research-clearance: clamp(3.5rem, 11dvh, 6.5rem);
+  --panel-lift: clamp(5.5rem, 17dvh, 9rem);
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  padding: var(--research-clearance) clamp(1rem, 6vw, 5rem);
+  overflow: hidden;
+  color: #f2faf9;
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition: none;
+}
+
+.research::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(145deg, #031a233d, #031e2718 62%, #17282d42);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 520ms ease-out;
+}
+
+.research.active::before {
+  opacity: 1;
+  transition-duration: 1120ms;
+}
+
+.research-content {
+  position: relative;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, .8fr) minmax(0, 1.2fr);
+  align-items: start;
+  gap: clamp(2rem, 6vw, 5rem);
+  width: min(100%, 69rem);
+  min-height: min(100%, clamp(24rem, 52dvh, 34rem));
+  max-height: 100%;
+  padding: clamp(1.5rem, 6dvh, 3.75rem) clamp(1.5rem, 5.5vw, 4.5rem);
+  border: 1px solid rgb(235 255 253 / .30);
+  border-top-color: rgb(253 255 255 / .64);
+  border-radius: clamp(1.5rem, 3.3vw, 2.5rem);
+  background: rgb(6 30 35 / .36);
+  box-shadow:
+    0 18px 46px rgb(0 21 27 / .23),
+    0 3px 8px rgb(0 16 20 / .16),
+    inset 0 0 0 1px rgb(230 255 251 / .10),
+    inset 0 8px 14px -11px rgb(240 255 251 / .85),
+    inset 0 -7px 12px -11px rgb(236 255 250 / .65);
+  text-shadow: 0 1px 3px #001f24, 0 1px 12px rgb(0 25 29 / .86);
+  transform: translateY(var(--panel-lift)) scale(.98);
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    transform var(--research-return) cubic-bezier(.25, .62, .35, 1),
+    opacity 620ms ease-out,
+    visibility 0s linear var(--research-return);
+}
+
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .research-content {
+    background: rgb(9 35 40 / .14);
+    -webkit-backdrop-filter: blur(1.25px) saturate(108%);
+    backdrop-filter: blur(1.25px) saturate(108%);
+  }
+}
+
+.gpu-ready .research-content {
+  background: rgb(7 28 33 / .085);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+@supports (mask-composite: exclude) {
+  .research-content::before {
+    content: '';
+    position: absolute;
+    inset: -1px;
+    padding: 1.5px;
+    border-radius: inherit;
+    background: linear-gradient(134deg, #f5ffffd9, #f5ffff45 23%, #fff0 50%, #fff1 72%, #eafff98c);
+    mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    mask-composite: exclude;
+    pointer-events: none;
+  }
+}
+
+.research.active .research-content {
+  transform: translateY(0) scale(1);
+  opacity: 1;
+  visibility: visible;
+  transition:
+    transform calc(var(--research-enter) - var(--research-panel-delay)) cubic-bezier(.22, .55, .30, 1) var(--research-panel-delay),
+    opacity 1020ms ease-out var(--research-panel-delay),
+    visibility 0s linear var(--research-panel-delay);
+}
+
+.research h1 {
+  margin: 0;
+  font-size: clamp(2.4rem, 5.2vw, 3.75rem);
+  font-weight: 400;
+  line-height: 1.15;
+  letter-spacing: -.045em;
+}
+
+.research-index {
+  min-height: 0;
+  max-height: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #caede766 transparent;
+}
+
+.research details {
+  border-top: 1px solid #e4fff236;
+}
+
+.research details:last-child {
+  border-bottom: 1px solid #e4fff236;
+}
+
+.research summary {
+  display: flex;
+  list-style: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: clamp(.75rem, 2.8dvh, 1.5rem) .375rem;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.research summary::-webkit-details-marker {
+  display: none;
+}
+
+.research summary:focus-visible {
+  outline-offset: -2px;
+}
+
+.research summary b {
+  color: #d0e8e5;
+  font-size: 1.4rem;
+  font-weight: 300;
+  transition: transform 200ms ease-out;
+}
+
+.research details p {
+  margin: 0 0 1.3rem .375rem;
+  color: #d9ece9;
+  font-size: .9rem;
+}
+
+.research-story {
+  padding: .1rem .375rem 1.25rem;
+  overflow-wrap: anywhere;
+}
+
+.research-story h2 {
+  margin: 1.25rem 0 .5rem;
+  font-size: 1.12rem;
+  font-weight: 550;
+  line-height: 1.4;
+}
+
+.research .research-story p {
+  margin: 0 0 1rem;
+  color: #f4fffd;
+  font-size: 1rem;
+  line-height: 1.7;
+  white-space: pre-wrap;
+}
+
+.research-story figure {
+  margin: 1rem 0;
+}
+
+.research-story img {
+  display: block;
+  max-width: 100%;
+  max-height: 44dvh;
+  border-radius: .65rem;
+  object-fit: contain;
+}
+
+.research-story figcaption {
+  margin-top: .5rem;
+  color: #def1ef;
+  font-size: .875rem;
+  line-height: 1.5;
+}
+
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
+@media(max-width:760px){
+  .home h1 {
+    left: 10%;
+    top: 40%;
+    font-size: clamp(2.75rem, 15vw, 5rem);
+  }
+  .flight-content{left:10%;bottom:24%;width:75%;max-width:320px}.flight h1{font-size:28px}#motion{right:20px;bottom:20px}.edge{left:15%;width:70%}}
+@media(hover:none){.edge{opacity:.65}#motion{opacity:.4}}
+@media(prefers-reduced-motion:reduce){*{transition-duration:.15s!important;transition-delay:0s!important}.scene{transform:none!important}}
+body[data-previous-scene="flight"] .home.active {
+  transition-delay: 1.85s;
+}
+
+.flight-content {
+  text-shadow: 0 1px 10px #071d2f99;
+}
+
+.fallback-coast {
+  /* Match the camera's 90% view of the photo while the live water loads. */
+  transform: scale(1.111111);
+}
+
+/* The ocean and the photographic fallback use the same framing during the lift. */
+#world {
+  transform-origin: 87% 83%;
+}
+
+body[data-scene="research"] #world {
+  transform: scale(1.18);
+  transition: transform var(--research-enter) cubic-bezier(.23, .58, .33, 1);
+}
+
+body[data-scene="home"][data-previous-scene="research"] #world {
+  transition: transform var(--research-return) cubic-bezier(.25, .62, .35, 1);
+}
+
+body[data-scene="research"] .home {
+  transform: none;
+  transition: opacity 300ms ease-out, visibility 0s linear 300ms;
+}
+
+body[data-scene="home"][data-previous-scene="research"] .home.active {
+  transition: opacity 300ms ease-out 360ms, visibility 0s linear 360ms;
+}
+
+@media (max-width: 760px) {
+  .research {
+    padding-inline: clamp(1rem, 4.5vw, 2rem);
+  }
+
+  #world {
+    transform-origin: 73% 91%;
+  }
+
+  body[data-scene="research"] #world {
+    transform: scale(1.14);
+  }
+
+  .research-content {
+    grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+    gap: clamp(.875rem, 3dvh, 1.5rem);
+    min-height: min(100%, clamp(23rem, 55dvh, 33rem));
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .research-content,
+  .gpu-ready .research-content {
+    background: #10363b;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .research-content::before {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body[data-scene="research"] #world,
+  .research .research-content,
+  .research.active .research-content {
+    transform: none;
+  }
+
+  .research .research-content {
+    transition-property: opacity;
+  }
+}

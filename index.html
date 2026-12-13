@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#113e46"><meta name="description" content="Peize Li · 研究与模拟飞行">
+<title>Peize Li</title><link rel="icon" href="data:,"><link rel="stylesheet" href="style.css">
+</head>
+<body data-scene="home">
+<div id="world" aria-hidden="true"><div class="fallback-coast"></div><div class="fallback-sky"></div><canvas id="ocean"></canvas><div class="shade"></div></div>
+<main>
+<section class="scene active home" id="home" aria-labelledby="home-title"><h1 id="home-title">Peize Li</h1></section>
+<section class="scene flight" id="flight" aria-labelledby="flight-title" inert><div class="flight-content"><h1 id="flight-title">模拟飞行</h1><div class="flight-row"><span>航点与飞行记录</span><span class="pending">待更新</span></div></div></section>
+<section class="scene research" id="research" aria-labelledby="research-title" inert>
+  <div class="research-content">
+    <div class="research-heading">
+      <h1 id="research-title">研究</h1>
+    </div>
+    <div class="research-index">
+      <details id="research-experience">
+        <summary><span>研究经历</span><b>+</b></summary>
+        <div class="research-story" id="research-story"><h2>竞赛——大学物理竞赛</h2><p>蒙特卡洛模型</p></div>
+      </details>
+      <details><summary><span>技术栈</span><b>+</b></summary><p>待更新</p></details>
+      <details><summary><span>项目与作品</span><b>+</b></summary><p>待更新</p></details>
+    </div>
+  </div>
+</section>
+</main>
+<button class="edge edge-top" id="up" aria-label="抬起镜头，进入模拟飞行"><span class="chevron"></span></button>
+<button class="edge edge-bottom" id="down" aria-label="进入研究与技术"><span class="chevron"></span></button>
+<button id="motion" aria-label="暂停海面动态" aria-pressed="false"><span class="pause-icon"></span></button>
+<p class="sr-only" id="announce" aria-live="polite"></p>
+<script src="ocean.js"></script><script src="app.js"></script>
+</body></html>
