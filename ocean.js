@@ -3,8 +3,12 @@
   const research = document.querySelector('#research');
   const panel = research.querySelector('.research-content');
   const reduceTransparency = matchMedia('(prefers-reduced-transparency: reduce)');
-  const gl = canvas.getContext('webgl', { alpha: false, antialias: false });
+  const gl = canvas.getContext('webgl', { alpha: false, antialias: false, depth: false });
   if (!gl) return;
+  const maxTexture = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+  const maxViewport = gl.getParameter(gl.MAX_VIEWPORT_DIMS);
+  const compact = navigator.deviceMemory <= 2 || maxTexture < 4096;
+  const pixelBudget = compact ? 2560 * 1440 : 4096 * 2304;
 
   const vertex = `
     attribute vec2 position;
@@ -15,10 +19,55 @@
     }
   `;
 
+  // Reconstruct once on the GPU. Keep texture coordinates in the original
+  // photograph's space, including the distances used by the swash simulation.
+  const reconstruction = `
+    precision highp float;
+    varying vec2 screen;
+    uniform sampler2D source;
+    uniform vec2 size;
+    uniform bool shore;
+
+    // Catmull-Rom with the two positive taps combined by hardware filtering.
+    vec3 samplePhoto(vec2 uv) {
+      vec2 pixel = uv * size - .5;
+      vec2 f = fract(pixel), base = floor(pixel) + .5;
+      vec2 a = -.5 * f * (1. - f) * (1. - f);
+      vec2 d = -.5 * f * f * (1. - f);
+      vec2 c = f * (.5 + f * (2. - 1.5 * f));
+      vec2 mid = 1. - a - d;
+      vec2 lo = (base - 1.) / size;
+      vec2 m = (base + c / mid) / size;
+      vec2 hi = (base + 2.) / size;
+      return a.y * (texture2D(source, lo).rgb * a.x
+                  + texture2D(source, vec2(m.x,lo.y)).rgb * mid.x
+                  + texture2D(source, vec2(hi.x,lo.y)).rgb * d.x)
+           + mid.y * (texture2D(source, vec2(lo.x,m.y)).rgb * a.x
+                    + texture2D(source, m).rgb * mid.x
+                    + texture2D(source, vec2(hi.x,m.y)).rgb * d.x)
+           + d.y * (texture2D(source, vec2(lo.x,hi.y)).rgb * a.x
+                  + texture2D(source, vec2(m.x,hi.y)).rgb * mid.x
+                  + texture2D(source, hi).rgb * d.x);
+    }
+
+    void main() {
+      vec2 uv = screen * .5 + .5;
+      vec3 color = samplePhoto(uv);
+      vec2 dx = vec2(1.25, 0.) / size, dy = vec2(0., 1.25) / size;
+      vec3 average = (texture2D(source, uv - dx).rgb + texture2D(source, uv + dx).rgb
+                    + texture2D(source, uv - dy).rgb + texture2D(source, uv + dy).rgb) * .25;
+      float high = dot(color - average, vec3(.23, .65, .12));
+      float gain = shore ? .72 : 1.05 * (1. - smoothstep(.385, .41, uv.y));
+      // Limit overshoot on high-contrast crests and leave the open sky alone.
+      color += gain * high / (1. + 10. * abs(high));
+      gl_FragColor = vec4(color, 1.);
+    }
+  `;
+
   const fragment = `
     precision highp float;
     varying vec2 screen;
-    uniform sampler2D coast, skyPhoto;
+    uniform sampler2D coast, skyPhoto, waveField;
     uniform vec2 resolution, plane;
     uniform float progress, time;
     uniform vec4 glassRect;
@@ -80,6 +129,19 @@
       return (swell(p, vec2(.48, .877), 6.4, .008, 3.3).yz
             + swell(p, vec2(-.71, .704), 10.4, .0044, 4.1).yz)
                 * (1. - smoothstep(16., 75., footprint));
+    }
+
+    // Two crossing trains of small wind waves. Their normals travel in
+    // world space, and mip filtering integrates distant facets into the sea.
+    vec2 windWaves(vec2 point, vec2 slope) {
+      vec2 p = point + slope * .065;
+      vec2 q = mat2(.857, -.515, .515, .857) * p;
+      vec2 a = texture2D(waveField, p * vec2(.43, .82) - vec2(.022, .105) * time).rg;
+      vec2 b = texture2D(waveField, q * vec2(1.12, 1.78) - vec2(-.048, .136) * time, -.4).rg;
+      vec2 capillary = texture2D(waveField, p * vec2(1.95, 3.7) +
+                                a * .055 - vec2(.032, .19) * time, -.5).rg;
+      return (a - .5) * vec2(.16, .29) + (b - .5) * vec2(.14, .21)
+           + (capillary - .5) * vec2(.13, .24);
     }
 
     float imageX(float horizontalSlope) {
@@ -145,8 +207,14 @@
                    (1. - smoothstep(86., 185., crossShore));
       float border = photoCoverage(uv, vec2(.018));
       surf *= border;
+      // Break up the thin sunlit filaments offshore without moving the coast.
+      vec2 fine = texture2D(waveField, (uv + offset) * vec2(8.8, 6.4)
+                            - vec2(.008, .019) * time).rg - .5;
+      float sheen = smoothstep(.05, .26, base.g - base.r);
+      vec3 sparkle = vec3(.7, .95, 1.) * sheen * (.046 * fine.y
+                   + .074 * smoothstep(.25, .48, fine.y + .45 * fine.x));
       if (surf <= 0.) {
-        return texture2D(coast, uv + offset).rgb * (1. + ripple.x * deepWater * .009);
+        return texture2D(coast, uv + offset, -.42).rgb * (1. + ripple.x * deepWater * .009) + sparkle;
       }
       float phase = time * .94 - along * 15. + .65 * sin(along * 29.);
       float wash = 5.6 * sin(phase) + 1.35 * sin(2. * phase + .7);
@@ -157,11 +225,17 @@
       offset -= surf * (landward * (wash * (.83 + pulse * .29) + backwash) +
                        alongshore * sin(phase + crossShore * .035)) / photoPixels;
 
-      vec3 color = texture2D(coast, uv + offset).rgb;
+      vec3 color = texture2D(coast, uv + offset, -.42).rgb;
       float lace = noise(uv * vec2(360., 196.) + vec2(time * .12, -time * .24));
       float incoming = smoothstep(-.48, .72, sin(phase + .85));
       color *= 1. + ripple.x * deepWater * .009;
       color += surf * foamCoverage(color) * (.055 * incoming - .035) * (.45 + .55 * lace);
+      // Fine bubble edges stay attached to the same parcel of foam as it recedes.
+      vec2 foamUv = (uv + offset) * photoPixels;
+      float bubbles = texture2D(waveField, foamUv / 172.).b - .5;
+      float flecks = texture2D(waveField, foamUv.yx / 91.).b - .5;
+      float froth = smoothstep(.30, .64, color.b) * smoothstep(.24, .57, color.r);
+      color += (bubbles * .15 + flecks * .082) * surf * froth + sparkle;
 
       // A thin advance of the photographed white foam over nearby sand.
       // Sampling seaward retains the real broken outline of each small run-up.
@@ -220,9 +294,11 @@
       }
       vec2 point = camera.xz + ray.xz * distance;
       vec3 wave = surface(point);
-      float detail = 1. - smoothstep(52., 190., distance);
+      float detail = 1. - smoothstep(27., 94., distance);
       vec2 slope = (wave.yz + ripples(point, distance)) * detail;
-      vec3 normal = normalize(vec3(-slope.x, 1., -slope.y));
+      vec2 facets = windWaves(point, slope) * detail;
+      vec2 gradient = slope + facets;
+      vec3 normal = normalize(vec3(-gradient.x, 1., -gradient.y));
       float facing = clamp(dot(-ray, normal), .0, 1.);
       float fresnel = pow(1. - facing, 4.);
       vec3 sunlight = normalize(vec3(.74, .46, -.49));
@@ -236,9 +312,14 @@
       float variation = noise(point * .70) * .62 + noise(point * 2.7) * .38 - .5;
       vec3 blueWater = mix(vec3(.13, .245, .312), vec3(.38, .51, .59), fresnel);
       vec3 water = mix(shoreTint, blueWater, lift * (.58 + .42 * fresnel));
-      water *= 1. + dot(slope, vec2(.50, -.30)) + variation * .19 * detail;
-      float coastalDetail = coastalWaterDetail(point, slope);
-      water += coastalDetail * vec3(.50, .79, .83) * detail;
+      water *= 1. + dot(slope, vec2(.50, -.30)) + variation * .19 * (1. - smoothstep(11., 35., distance));
+      // Retire the overhead texture before it is seen edge-on. Its mirrored
+      // repetitions otherwise compress into stripes during the camera tilt.
+      float shallow = 1. - smoothstep(9., 29., distance);
+      if (shallow > 0.) {
+        float coastalDetail = coastalWaterDetail(point, slope);
+        water += clamp(coastalDetail, -.12, .15) * vec3(.50, .79, .83) * shallow;
+      }
 
       // Project the fine, irregular sea detail onto the offshore surface from
       // its reference viewpoint. As the waves move, the projection moves with them.
@@ -248,18 +329,29 @@
       seaUv.y = horizonUv + (seaUv.y - horizonUv) * .85;
       float bridge = smoothstep(.83, 1., progress);
       float bottomFeather = smoothstep(.002, mix(.19, .036, bridge), seaUv.y);
-      float sideFeather = smoothstep(.001, mix(.23, .065, bridge), min(seaUv.x, 1. - seaUv.x));
+      float offshore = max(bridge, 1. - shallow);
+      float sideFeather = smoothstep(.001, mix(.23, .065, offshore), min(seaUv.x, 1. - seaUv.x));
       float seaPhotoWeight = bottomFeather * sideFeather *
                              (1. - smoothstep(.405, .410, seaUv.y)) *
                              smoothstep(1., 3., -fromFlight.z);
       if (seaPhotoWeight > .0) {
-        vec3 textureColor = texture2D(skyPhoto, seaUv).rgb;
+        vec3 textureColor = texture2D(skyPhoto, seaUv, -.36).rgb;
         float tealCorrection = .68 + .32 * lift;
         textureColor *= vec3(tealCorrection, .99, .94);
         textureColor *= 1. + dot(slope, vec2(.55, -.32));
-        water = mix(water, textureColor, seaPhotoWeight * mix(.62, 1., bridge) * lift);
+        water = mix(water, textureColor, seaPhotoWeight * mix(.62, 1., offshore) * lift);
       }
       water += glint * vec3(.095, .103, .108) * detail * lift;
+      // Short ripples alternately reflect the sky and the darker body of water.
+      float reflection = dot(facets, vec2(.26, -.56));
+      float sunSide = smoothstep(-.3, .85, ray.x);
+      float highlight = smoothstep(.062, .155, reflection + .23 * slope.y);
+      water += vec3(.76, .93, 1.) * reflection * (.70 + .36 * sunSide)
+             + vec3(1., .98, .89) * highlight * (.075 + .28 * sunSide);
+      // Continue the distant haze to the actual sky edge without a dark strip.
+      float haze = (1. - smoothstep(0., .013, -ray.y)) * lift;
+      water = mix(water, texture2D(skyPhoto, vec2(clamp(seaUv.x,.006,.994), .405)).rgb,
+                  haze);
       vec3 color = mix(water, shore, coastWeight);
       gl_FragColor = vec4(color, 1.);
     }
@@ -275,33 +367,135 @@
     return shader;
   }
 
+  // Periodic slope and bubble fields for the two scales of water detail.
+  // The same seed keeps the surface stable across resizes and reloads.
+  function createWaveField() {
+    const n = 256, heights = new Float32Array(n * n);
+    const pixels = new Uint8ClampedArray(n * n * 4);
+    let seed = 12345;
+    function random() {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed / 4294967296;
+    }
+    for (const frequency of [8, 16, 32, 64, 128]) {
+      const grid = Float32Array.from({length: frequency ** 2}, random);
+      const scale = n / frequency, mask = frequency - 1;
+      for (let y = 0; y < n; y++) {
+        const j = Math.floor(y / scale);
+        const row = j * frequency, next = ((j + 1) & mask) * frequency;
+        const fy = y / scale - j, v = fy * fy * (3 - 2 * fy);
+        for (let x = 0; x < n; x++) {
+          const i = Math.floor(x / scale), k = (i + 1) & mask;
+          const fx = x / scale - i, u = fx * fx * (3 - 2 * fx);
+          const a = grid[row+i] * (1-u) + grid[row+k] * u;
+          const b = grid[next+i] * (1-u) + grid[next+k] * u;
+          heights[y*n+x] += (a * (1-v) + b * v) * scale;
+        }
+      }
+    }
+    const cells = Float32Array.from({length: 64 * 64 * 2}, random);
+    for (let y = 0; y < n; y++) {
+      for (let x = 0; x < n; x++) {
+        const index = (y*n + x) * 4;
+        const dx = heights[y*n+((x+1)&255)] - heights[y*n+((x-1)&255)];
+        const dy = heights[((y+1)&255)*n+x] - heights[((y-1)&255)*n+x];
+        pixels[index] = 127.5 + 26 * dx;
+        pixels[index+1] = 127.5 + 26 * dy;
+        let first = Infinity, second = Infinity;
+        const u = x / 4 + .14 * dx, v = y / 4 + .14 * dy;
+        const i = Math.floor(u), j = Math.floor(v);
+        for (let b = j-1; b <= j+1; b++) {
+          for (let a = i-1; a <= i+1; a++) {
+            const site = ((b & 63) * 64 + (a & 63)) * 2;
+            const d = (a + cells[site] - u) ** 2 + (b + cells[site+1] - v) ** 2;
+            if (d < first) { second = first; first = d; }
+            else if (d < second) second = d;
+          }
+        }
+        const edge = Math.max(0, 1 - (Math.sqrt(second) - Math.sqrt(first)) * 3.6);
+        pixels[index+2] = 77 + 148 * edge;
+        pixels[index+3] = 255;
+      }
+    }
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, n, n, 0, gl.RGBA, gl.UNSIGNED_BYTE,
+                  new Uint8Array(pixels.buffer));
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.generateMipmap(gl.TEXTURE_2D);
+  }
+
   function loadTexture(url, unit) {
     return new Promise((resolve, reject) => {
       const image = new Image();
       image.onload = () => {
+        const texture = gl.createTexture();
         gl.activeTexture(gl.TEXTURE0 + unit);
-        gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+        gl.bindTexture(gl.TEXTURE_2D, texture);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
         gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, image);
-        resolve(image.width / image.height);
+        resolve({ texture, unit, width: image.width, height: image.height });
       };
       image.onerror = reject;
       image.src = url;
     });
   }
 
-  async function init() {
+  function createProgram(shader) {
     const program = gl.createProgram();
     gl.attachShader(program, compile(gl.VERTEX_SHADER, vertex));
-    gl.attachShader(program, compile(gl.FRAGMENT_SHADER, fragment));
+    gl.attachShader(program, compile(gl.FRAGMENT_SHADER, shader));
+    gl.bindAttribLocation(program, 0, 'position');
     gl.linkProgram(program);
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
       throw Error(gl.getProgramInfoLog(program));
     }
+    return program;
+  }
+
+  function reconstructPhotos(photos) {
+    if (maxTexture < 2048) return;
+    const large = !compact && Math.max(screen.width, innerWidth, innerHeight) * devicePixelRatio > 2000;
+    const width = large ? 4096 : 2048, height = width / 2;
+    const pass = createProgram(reconstruction);
+    gl.useProgram(pass);
+    const buffer = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, buffer);
+    gl.viewport(0, 0, width, height);
+    gl.uniform1i(gl.getUniformLocation(pass, 'source'), 3);
+    for (const photo of photos) {
+      gl.activeTexture(gl.TEXTURE3);
+      gl.bindTexture(gl.TEXTURE_2D, photo.texture);
+      gl.uniform2f(gl.getUniformLocation(pass, 'size'), photo.width, photo.height);
+      gl.uniform1i(gl.getUniformLocation(pass, 'shore'), photo.unit === 0);
+      const target = gl.createTexture();
+      gl.activeTexture(gl.TEXTURE0 + photo.unit);
+      gl.bindTexture(gl.TEXTURE_2D, target);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, target, 0);
+      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
+        gl.bindTexture(gl.TEXTURE_2D, photo.texture);
+        gl.deleteTexture(target);
+        continue;
+      }
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.deleteTexture(photo.texture);
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.deleteFramebuffer(buffer);
+    gl.deleteProgram(pass);
+  }
+
+  async function init() {
+    const program = createProgram(fragment);
     gl.useProgram(program);
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
@@ -314,6 +508,7 @@
     );
     gl.uniform1i(uniforms.coast, 0);
     gl.uniform1i(uniforms.skyPhoto, 1);
+    gl.uniform1i(gl.getUniformLocation(program, 'waveField'), 2);
 
     let progress = 0, origin = 0, target = 0, start = 0, duration = 0;
     let time = 0, lastFrame = 0;
@@ -373,15 +568,20 @@
       },
     };
 
-    const [imageAspect] = await Promise.all([
+    const photos = await Promise.all([
       loadTexture('coast.jpg', 0),
       loadTexture('sky.jpg', 1),
     ]);
+    const imageAspect = photos[0].width / photos[0].height;
+    createWaveField();
+    reconstructPhotos(photos);
+    gl.useProgram(program);
 
     function resize() {
-      const scale = Math.min(devicePixelRatio, 2, Math.sqrt(2200000 / (innerWidth * innerHeight)));
-      canvas.width = Math.round(innerWidth * scale);
-      canvas.height = Math.round(innerHeight * scale);
+      const scale = Math.min(devicePixelRatio, Math.sqrt(pixelBudget / (innerWidth * innerHeight)),
+                             maxViewport[0] / innerWidth, maxViewport[1] / innerHeight);
+      canvas.width = Math.max(1, Math.round(innerWidth * scale));
+      canvas.height = Math.max(1, Math.round(innerHeight * scale));
       gl.viewport(0, 0, canvas.width, canvas.height);
       gl.uniform2f(uniforms.resolution, canvas.width, canvas.height);
       const aspect = innerWidth / innerHeight;
@@ -403,9 +603,8 @@
 
     function frame(now) {
       requestAnimationFrame(frame);
-      const delta = lastFrame ? now - lastFrame : 0;
-      lastFrame = now;
       if (contextLost || document.hidden) return;
+      const delta = lastFrame ? now - lastFrame : 0;
       const fraction = duration ? Math.max(0, Math.min(1, (now - start) / duration)) : 1;
       const eased = fraction * fraction * (3 - 2 * fraction);
       const next = origin + (target - origin) * eased;
@@ -413,6 +612,11 @@
       progress = next;
       const glassMoved = updateGlass();
       if (paused && !moving && !dirty && !glassMoved) return;
+      // Keep the native drawing buffer at rest. Save fill rate on large
+      // displays by pacing the gentle swells separately from camera movement.
+      if (!dirty && !moving && !glassMoved && canvas.width * canvas.height > 4000000
+          && delta < 31) return;
+      lastFrame = now;
       if (!paused) time += Math.min(delta, 80) * .001;
       gl.uniform1f(uniforms.progress, progress);
       gl.uniform1f(uniforms.time, time);
